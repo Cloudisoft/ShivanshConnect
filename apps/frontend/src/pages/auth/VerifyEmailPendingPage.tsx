@@ -1,10 +1,27 @@
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { MailCheck } from 'lucide-react';
 import { AuthLayout } from '../../components/AuthLayout';
+import { FullScreenSpinner } from '../../components/FullScreenSpinner';
+import { useAuth } from '../../hooks/useAuth';
 
 export function VerifyEmailPendingPage(): JSX.Element {
   const location = useLocation() as { state?: { email?: string } };
+  const navigate = useNavigate();
   const email = location.state?.email;
+  const { session, sessionLoading } = useAuth();
+
+  // Supabase returns the verified session in the URL fragment. The shared
+  // client consumes it (detectSessionInUrl), then AuthProvider publishes it.
+  // Move verified users straight into the protected app instead of leaving
+  // them stranded on the informational "check your email" screen.
+  useEffect(() => {
+    if (!sessionLoading && session) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [session, sessionLoading, navigate]);
+
+  if (sessionLoading || session) return <FullScreenSpinner />;
 
   return (
     <AuthLayout title="Check your email">
