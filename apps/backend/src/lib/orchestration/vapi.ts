@@ -722,8 +722,28 @@ export class VapiProvider implements CallOrchestrationProvider {
       payload.numberE164CheckEnabled = true;
       payload.sipUri = input.sipTrunkGatewayHost ? `sip:${input.e164}@${input.sipTrunkGatewayHost}` : undefined;
     }
-    const created = await this.request<{ id: string }>('POST', '/phone-number', payload);
-    return { vapiPhoneNumberId: created.id };
+    try {
+      const created = await this.request<{ id: string }>('POST', '/phone-number', payload);
+      return { vapiPhoneNumberId: created.id };
+    } catch (err) {
+      // A previous sync may have created this exact number in Vapi even
+      // though ShivanshConnect did not persist the returned ID. Treat
+      // Vapi's explicit duplicate-number response as an idempotent retry,
+      // but only reuse the ID after verifying the number via Vapi GET.
+      if (!(err instanceof OrchestrationProviderError)) throw err;
+      const duplicate = err.message.match(/Existing Phone Number ([0-9a-f-]{36}) Has Identical `number`/i);
+      if (!duplicate) throw err;
+      const existing = await this.request<{ id: string; number?: string }>(
+        'GET',
+        `/phone-number/${encodeURIComponent(duplicate[1])}`,
+      );
+      if (existing.number !== input.e164) {
+        throw new OrchestrationProviderError(
+          'Vapi reported a duplicate phone number, but the existing record could not be verified as the same number.',
+        );
+      }
+      return { vapiPhoneNumberId: existing.id };
+    }
   }
 
   async createCall(params: CreateCallParams): Promise<CreateCallResult> {
