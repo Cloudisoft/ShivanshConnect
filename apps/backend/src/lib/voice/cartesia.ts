@@ -13,7 +13,7 @@ const CARTESIA_API_BASE = 'https://api.cartesia.ai';
 // API reference. Pinned rather than "latest" so behavior doesn't shift
 // under us silently.
 const CARTESIA_VERSION = '2024-06-10';
-const DEFAULT_MODEL_ID = 'sonic-2';
+const DEFAULT_MODEL_ID = 'sonic-latest';
 
 interface CartesiaVoice {
   id: string;
