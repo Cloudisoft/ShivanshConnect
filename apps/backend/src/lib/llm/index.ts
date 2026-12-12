@@ -23,3 +23,20 @@ export function getLlmProvider(): LlmProviderAdapter {
 export function __setLlmProviderForTests(provider: LlmProviderAdapter | null): void {
   cachedProvider = provider;
 }
+
+
+import { VoyageEmbeddingProvider } from './voyage.js';
+export { VoyageEmbeddingProvider } from './voyage.js';
+
+let cachedEmbeddingProvider: VoyageEmbeddingProvider | null = null;
+
+/** Dedicated RAG embedding provider; independent of the chat-completion LLM. */
+export function getEmbeddingProvider(): VoyageEmbeddingProvider {
+  if (!cachedEmbeddingProvider) cachedEmbeddingProvider = new VoyageEmbeddingProvider();
+  return cachedEmbeddingProvider;
+}
+
+/** Test-only hook for deterministic embedding tests. */
+export function __setEmbeddingProviderForTests(provider: VoyageEmbeddingProvider | null): void {
+  cachedEmbeddingProvider = provider;
+}
