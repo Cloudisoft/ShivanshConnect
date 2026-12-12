@@ -2,6 +2,7 @@
 -- Embeddings from different models are not comparable; existing documents
 -- must be uploaded again because original file bytes are not retained.
 drop function if exists public.match_knowledge_chunks(public.vector, uuid, uuid, integer);
+drop index if exists public.knowledge_chunks_embedding_idx;
 alter table public.knowledge_chunks
   alter column embedding type public.vector(1024)
   using null::public.vector(1024);
@@ -11,6 +12,9 @@ set status = 'failed',
     processed_at = null,
     error_message = 'Embedding model changed to Voyage AI. Please re-upload this document to rebuild its search vectors.'
 where status = 'ready';
+
+create index if not exists knowledge_chunks_embedding_idx
+  on public.knowledge_chunks using ivfflat (embedding vector_cosine_ops) with (lists = 100);
 
 create or replace function public.match_knowledge_chunks(
   query_embedding public.vector(1024),
