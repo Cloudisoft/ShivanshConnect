@@ -731,7 +731,7 @@ export class VapiProvider implements CallOrchestrationProvider {
       // Vapi's explicit duplicate-number response as an idempotent retry,
       // but only reuse the ID after verifying the number via Vapi GET.
       if (!(err instanceof OrchestrationProviderError)) throw err;
-      const duplicate = err.message.match(/Existing Phone Number ([0-9a-f-]{36}) Has Identical `number`/i);
+      const duplicate = err.message.match(/Existing Phone Number ([0-9a-f-]{36}) Has Identical `(?:twilioAccountSid` [^ ]+ and `number`|number)`/i);
       if (!duplicate) throw err;
       const existing = await this.request<{ id: string; number?: string }>(
         'GET',
