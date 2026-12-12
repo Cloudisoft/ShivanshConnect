@@ -26,12 +26,13 @@
  * LLM configured" case - never a placeholder evaluation.
  */
 import { getSupabaseAdmin } from '../lib/supabase.js';
-import { getLlmProvider } from '../lib/llm/index.js';
+import { AnthropicTextProvider } from '../lib/llm/anthropic.js';
 import { EVALUATION_SCORE_CATEGORIES, type CallEvaluation, type EvaluationScoreCategory } from '@shivanshconnect/shared';
 
 type Supabase = ReturnType<typeof getSupabaseAdmin>;
 
-const EVALUATION_MODEL = process.env.CALL_EVALUATION_MODEL ?? 'gpt-4o-mini';
+const EVALUATION_MODEL = process.env.CALL_EVALUATION_MODEL ?? 'claude-haiku-4-5-20251001';
+const evaluationProvider = new AnthropicTextProvider();
 
 const SCORE_FIELDS_DESCRIPTION = EVALUATION_SCORE_CATEGORIES.map((c) => `"${c}": <0-100 number>`).join(',\n    ');
 
@@ -175,7 +176,7 @@ function buildEvaluationContext(params: {
  * structural no-op (returns null) whenever real input data is missing or
  * no LLM is configured - never a fabricated evaluation. */
 export async function evaluateCall(callId: string): Promise<CallEvaluation | null> {
-  const llm = getLlmProvider();
+  const llm = evaluationProvider;
   if (!llm.isConfigured) return null;
 
   const supabase = getSupabaseAdmin();
