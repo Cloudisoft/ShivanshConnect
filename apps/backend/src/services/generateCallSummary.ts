@@ -17,12 +17,13 @@
  * error logged - never a guessed/partial summary persisted.
  */
 import { getSupabaseAdmin } from '../lib/supabase.js';
-import { getLlmProvider } from '../lib/llm/index.js';
+import { AnthropicTextProvider } from '../lib/llm/anthropic.js';
 import type { CallSummary } from '@shivanshconnect/shared';
 
 type Supabase = ReturnType<typeof getSupabaseAdmin>;
 
-const SUMMARY_MODEL = process.env.CALL_SUMMARY_MODEL ?? 'gpt-4o-mini';
+const SUMMARY_MODEL = process.env.CALL_SUMMARY_MODEL ?? 'claude-haiku-4-5-20251001';
+const summaryProvider = new AnthropicTextProvider();
 
 const SUMMARY_SYSTEM_PROMPT = `You analyze a phone call transcript between an AI voice agent and a caller for a contact-center platform. Respond with ONLY a single JSON object (no markdown fences, no commentary) with exactly these keys:
 {
@@ -85,7 +86,7 @@ async function upsertSummary(supabase: Supabase, callId: string, orgId: string, 
     questions: parsed.questions,
     next_action: parsed.next_action,
     outcome: parsed.outcome,
-    llm_provider: 'openai',
+    llm_provider: 'anthropic',
     llm_model: model,
     generated_at: new Date().toISOString(),
   };
@@ -105,8 +106,7 @@ async function upsertSummary(supabase: Supabase, callId: string, orgId: string, 
  * configured or when the transcript itself isn't ready - never a
  * fabricated summary either way. */
 export async function generateCallSummary(callId: string): Promise<CallSummary | null> {
-  const llm = getLlmProvider();
-  if (!llm.isConfigured) return null;
+  if (!summaryProvider.isConfigured) return null;
 
   const supabase = getSupabaseAdmin();
   const { data: transcript } = await supabase.from('call_transcripts').select('*').eq('call_id', callId).maybeSingle();
@@ -122,7 +122,7 @@ export async function generateCallSummary(callId: string): Promise<CallSummary |
   let model = SUMMARY_MODEL;
   for (let attempt = 0; attempt < 2 && !parsed; attempt += 1) {
     try {
-      const result = await llm.generateText({ model: SUMMARY_MODEL, messages, temperature: 0.2, maxTokens: 700 });
+      const result = await summaryProvider.generateText({ model: SUMMARY_MODEL, messages, temperature: 0.2, maxTokens: 700 });
       model = result.model || SUMMARY_MODEL;
       parsed = parseSummaryResponse(result.text);
     } catch (err) {
