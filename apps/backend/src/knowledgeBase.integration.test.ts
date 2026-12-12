@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeSupabase } from './test/fakeSupabase.js';
-import type { EmbedTextResult, GenerateTextResult, LlmProviderAdapter } from './lib/llm/types.js';
+import type { EmbedTextResult } from './lib/llm/types.js';
 
 /**
  * Phase 3 integration test: upload a small TXT knowledge document ->
@@ -12,11 +12,8 @@ import type { EmbedTextResult, GenerateTextResult, LlmProviderAdapter } from './
  * the first organization's chunks, even though both requests are
  * legitimately authenticated and hit real route/RPC code.
  *
- * TEST-ONLY: the OpenAI embedding call is mocked at the LLM provider
- * adapter boundary (lib/llm/index.ts's __setLlmProviderForTests) so this
- * test doesn't need a real OPENAI_API_KEY or network access. This is not
- * shipped app behavior - the real OpenAIProvider (lib/llm/openai.ts) is
- * exercised directly and unmocked in lib/llm/openai.test.ts.
+ * TEST-ONLY: the Voyage embedding call is mocked at the dedicated embedding-provider boundary
+ * so this test doesn't need a real VOYAGE_API_KEY or network access.
  */
 
 process.env.NODE_ENV = 'test';
@@ -33,29 +30,26 @@ vi.mock('./lib/supabase.js', () => ({
 }));
 
 /** Deterministic, content-derived fake embedding: hashes each word into
- * one of 1536 dimensions and bumps it, so semantically similar text
+ * one of 1024 dimensions and bumps it, so semantically similar text
  * (sharing words) scores higher cosine similarity than unrelated text -
  * good enough to prove retrieval actually discriminates, without needing
  * a real embedding model. */
 function fakeEmbed(text: string): number[] {
-  const vec = new Array(1536).fill(0);
+  const vec = new Array(1024).fill(0);
   const words = text.toLowerCase().split(/\W+/).filter(Boolean);
   for (const word of words) {
     let hash = 0;
     for (let i = 0; i < word.length; i += 1) hash = (hash * 31 + word.charCodeAt(i)) >>> 0;
-    vec[hash % 1536] += 1;
+    vec[hash % 1024] += 1;
   }
   return vec;
 }
 
-class FakeLlmProvider implements LlmProviderAdapter {
+class FakeEmbeddingProvider {
   readonly name = 'fake';
   readonly isConfigured = true;
-  async generateText(): Promise<GenerateTextResult> {
-    return { text: 'fake reply', model: 'fake-model' };
-  }
   async embedText(texts: string[]): Promise<EmbedTextResult> {
-    return { embeddings: texts.map(fakeEmbed), model: 'fake-embedding', dimensions: 1536 };
+    return { embeddings: texts.map(fakeEmbed), model: 'fake-embedding', dimensions: 1024 };
   }
 }
 
@@ -95,8 +89,8 @@ describe('Phase 3: knowledge document upload -> process -> retrieve, cross-org i
   let app: Awaited<ReturnType<typeof import('./index.js').buildApp>>;
 
   beforeAll(async () => {
-    const llm = await import('./lib/llm/index.js');
-    llm.__setLlmProviderForTests(new FakeLlmProvider());
+    const embeddings = await import('./lib/llm/index.js');
+    embeddings.__setEmbeddingProviderForTests(new FakeEmbeddingProvider() as any);
 
     const { buildApp } = await import('./index.js');
     app = buildApp();
@@ -156,7 +150,7 @@ describe('Phase 3: knowledge document upload -> process -> retrieve, cross-org i
     // Chunks were actually created and embedded.
     const chunks = fake.tables.knowledge_chunks.filter((c: any) => c.document_id === docId);
     expect(chunks.length).toBeGreaterThan(0);
-    expect(chunks[0].embedding).toHaveLength(1536);
+    expect(chunks[0].embedding).toHaveLength(1024);
 
     // Retrieval finds the return-policy chunk for a related query.
     const searchRes = await app.inject({
@@ -224,17 +218,14 @@ describe('Phase 3: knowledge document upload -> process -> retrieve, cross-org i
   });
 
   it('marks a document failed with an honest message when no embedding provider is configured', async () => {
-    const llm = await import('./lib/llm/index.js');
-    llm.__setLlmProviderForTests({
+    const embeddings = await import('./lib/llm/index.js');
+    embeddings.__setEmbeddingProviderForTests({
       name: 'unconfigured',
       isConfigured: false,
-      async generateText(): Promise<GenerateTextResult> {
-        throw new Error('not configured');
-      },
       async embedText(): Promise<EmbedTextResult> {
         throw new Error('not configured');
       },
-    } as LlmProviderAdapter);
+    } as any);
 
     try {
       const signup = await app.inject({
@@ -268,9 +259,9 @@ describe('Phase 3: knowledge document upload -> process -> retrieve, cross-org i
 
       const failedDoc = await waitForDocStatus(app, token, kbId, docId, ['ready', 'failed']);
       expect(failedDoc.status).toBe('failed');
-      expect(failedDoc.error_message).toMatch(/embedding provider|OPENAI_API_KEY/i);
+      expect(failedDoc.error_message).toMatch(/embedding provider|VOYAGE_API_KEY/i);
     } finally {
-      llm.__setLlmProviderForTests(new FakeLlmProvider());
+      embeddings.__setEmbeddingProviderForTests(new FakeEmbeddingProvider() as any);
     }
   });
 });
