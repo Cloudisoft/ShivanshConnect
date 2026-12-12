@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { VOICE_PROVIDER_LABELS, type Voice, type VoiceProviderKey } from '@shivanshconnect/shared';
 import { useAuth } from '../../hooks/useAuth';
 import {
@@ -32,28 +32,54 @@ function ProviderBadge({ provider }: { provider: VoiceProviderKey }): JSX.Elemen
 function PlayPreviewButton({ voice }: { voice: Voice }): JSX.Element {
   const preview = usePreviewVoice();
   const [error, setError] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  async function handlePlay() {
+  async function handlePlayPause() {
     setError(null);
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (!audio.paused) {
+      audio.pause();
+      return;
+    }
+
+    // Resume the already-generated preview instead of requesting it again.
+    if (audio.src && audio.currentTime > 0 && !audio.ended) {
+      try {
+        await audio.play();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not play the preview.');
+      }
+      return;
+    }
+
     try {
       const result = await preview.mutateAsync({ id: voice.id });
       const url = result.url.startsWith('http') ? result.url : `${API_ORIGIN}${result.url}`;
-      if (audioRef.current) {
-        audioRef.current.src = url;
-        await audioRef.current.play();
-      }
+      audio.src = url;
+      audio.currentTime = 0;
+      await audio.play();
     } catch (err) {
+      setIsPlaying(false);
       setError(err instanceof ApiClientError || err instanceof Error ? err.message : 'Could not generate a preview.');
     }
   }
 
   return (
     <div>
-      <Button variant="secondary" onClick={handlePlay} disabled={preview.isPending}>
-        <Play className="h-3.5 w-3.5" /> {preview.isPending ? 'Generating...' : 'Play'}
+      <Button variant="secondary" onClick={handlePlayPause} disabled={preview.isPending}>
+        {preview.isPending ? <Play className="h-3.5 w-3.5" /> : isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+        {preview.isPending ? 'Generating...' : isPlaying ? 'Pause' : 'Play'}
       </Button>
-      <audio ref={audioRef} className="hidden" />
+      <audio
+        ref={audioRef}
+        className="hidden"
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onEnded={() => setIsPlaying(false)}
+      />
       {error && <p className="mt-1 max-w-xs text-xs text-red-600">{error}</p>}
     </div>
   );
