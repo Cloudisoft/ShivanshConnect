@@ -259,7 +259,7 @@ up real enforcement, not another migration.
   `scripts` (`{{variable}}` call scripts, optionally attached to an agent), and the unified document
   pipeline `knowledge_bases` / `knowledge_documents` / `knowledge_chunks`. Adds
   `CREATE EXTENSION vector` (pgvector) and an ivfflat cosine-similarity index on
-  `knowledge_chunks.embedding vector(1536)` - 1536 dims matches OpenAI's `text-embedding-3-small`,
+  `knowledge_chunks.embedding vector(1024)` - 1024 dims matches Voyage AI's `voyage-4-lite`,
   the only embedding model this build wires up. `ai_agent_versions.voice_id` is a bare column for
   now (its FK to a future `voices` table is deferred to Phase 4, same pattern as `scripts`/
   `knowledge_bases.campaign_id` deferring to Phase 7). RLS on all 7 new tables, same pattern as
@@ -267,7 +267,7 @@ up real enforcement, not another migration.
   SUPER_ADMIN/ADMIN/MANAGER - no new seed migration needed.
 - `apps/backend/src/lib/llm/`: an `LLMProviderAdapter` interface (`generateText`, `embedText`) with
   one real implementation, `OpenAIProvider`, calling the OpenAI API directly via `fetch` using
-  `OPENAI_API_KEY` from the environment - no second provider in this build. If the key is unset,
+  `VOYAGE_API_KEY` from the environment for RAG embeddings, independently of the chat-completion LLM. If the key is unset,
   every call throws a typed `LlmNotConfiguredError` immediately; the central error handler maps that
   to a `422 LLM_NOT_CONFIGURED` response with an honest, specific message - **knowledge-base
   embedding and agent preview never fabricate output when no provider is configured.**
@@ -1459,7 +1459,7 @@ of this build):
   knowledge-base documents from Phases 2-3 still use the synthetic `memory:<...>` locator and are
   never persisted - this is also why knowledge-document "reprocess" in this build resets status and
   asks for a fresh upload rather than fabricating a re-embed from bytes that were never persisted
-- A second LLM/embedding provider - only `OpenAIProvider` is implemented; `LLMProviderAdapter` is
+- Voyage AI is implemented as a dedicated embedding adapter; OpenAI remains the optional chat-completion adapter. `LLMProviderAdapter` is
   provider-agnostic so a second one can be added without touching call sites
 - Actually deploying/running the OmniVoice or VoxCPM models on any GPU, serverless or otherwise -
   Phase 4 ships real, working HTTP clients against endpoints the organization must stand up itself
@@ -1469,7 +1469,7 @@ of this build):
 ### Phase 3 environment requirements
 
 Knowledge-base document processing, knowledge search and agent preview all require a real
-`OPENAI_API_KEY` set in the backend environment (`apps/backend/.env` / Railway service variables).
+`VOYAGE_API_KEY` set in the backend environment (`apps/backend/.env` / Railway service variables) for knowledge-base embeddings.
 Without it, uploads land in `status=failed` with an honest `error_message`, and the preview/search
 endpoints return a `422 LLM_NOT_CONFIGURED` response - never fabricated output. The database
 requires the `pgvector` Postgres extension (`CREATE EXTENSION vector`, migration
