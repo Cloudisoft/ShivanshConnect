@@ -1,7 +1,7 @@
 import { getSupabaseAdmin } from '../lib/supabase.js';
 import { chunkText } from '../lib/chunking.js';
 import { extractDocumentText } from './extractDocumentText.js';
-import { getLlmProvider, LlmNotConfiguredError } from '../lib/llm/index.js';
+import { getEmbeddingProvider, LlmNotConfiguredError } from '../lib/llm/index.js';
 import type { KnowledgeDocumentFileType } from '@shivanshconnect/shared';
 
 /**
@@ -19,7 +19,7 @@ import type { KnowledgeDocumentFileType } from '@shivanshconnect/shared';
  * Pipeline: extract text -> chunk (~500-800 tokens, overlapping) ->
  * embed each chunk via the configured LLM provider -> store
  * knowledge_chunks rows -> mark the document ready. If no embedding
- * provider is configured (OPENAI_API_KEY unset), the document is marked
+ * provider is configured (VOYAGE_API_KEY unset), the document is marked
  * failed with a clear error_message - embeddings are never fabricated.
  */
 
@@ -51,10 +51,10 @@ export async function processKnowledgeDocument(documentId: string, buffer: Buffe
       throw new Error('No extractable text was found in this document.');
     }
 
-    const provider = getLlmProvider();
+    const provider = getEmbeddingProvider();
     if (!provider.isConfigured) {
       throw new LlmNotConfiguredError(
-        'No embedding provider configured. Set OPENAI_API_KEY in the backend environment to process knowledge base documents.',
+        'No embedding provider configured. Set VOYAGE_API_KEY in the backend environment to process knowledge base documents.',
       );
     }
 
@@ -63,7 +63,7 @@ export async function processKnowledgeDocument(documentId: string, buffer: Buffe
 
     for (let i = 0; i < chunks.length; i += EMBEDDING_BATCH_SIZE) {
       const batch = chunks.slice(i, i + EMBEDDING_BATCH_SIZE);
-      const { embeddings } = await provider.embedText(batch);
+      const { embeddings } = await provider.embedText(batch, { inputType: 'document' });
       const rows = batch.map((content, idx) => ({
         document_id: documentId,
         organization_id: doc.organization_id,
