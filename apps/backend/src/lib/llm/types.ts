@@ -26,10 +26,11 @@ export interface GenerateTextResult {
 }
 
 export interface EmbedTextOptions {
-  /** Embedding model name. Provider-specific; OpenAIProvider defaults to
-   * text-embedding-3-small (1536 dims, matching
-   * knowledge_chunks.embedding's column dimension). */
+  /** Embedding model name. Provider-specific; VoyageEmbeddingProvider defaults to
+   * voyage-4-lite (1024 dims, matching knowledge_chunks.embedding). */
   model?: string;
+  /** Retrieval role: documents at ingestion, queries at search time. */
+  inputType?: 'query' | 'document';
 }
 
 export interface EmbedTextResult {
