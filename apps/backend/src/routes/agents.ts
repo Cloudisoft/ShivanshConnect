@@ -16,7 +16,7 @@ import {
 import { evaluationSummaryQuerySchema, listAgentImprovementsQuerySchema } from '../schemas/agentImprovements.js';
 import { writeAuditLog } from '../lib/audit.js';
 import { AUDIT_ACTIONS, DEFAULT_AGENT_PERSONALITY, DEFAULT_CALL_ENDING_RULES, DEFAULT_TRANSFER_RULES } from '@shivanshconnect/shared';
-import { getLlmProvider, LlmNotConfiguredError } from '../lib/llm/index.js';
+import { getEmbeddingProvider, getLlmProvider, LlmNotConfiguredError } from '../lib/llm/index.js';
 import { renderTemplate, spokenVoiceName } from '../lib/promptVariables.js';
 import { buildAssistantConfig, getOrgVapiProvider } from '../services/callOrigination.js';
 
@@ -690,14 +690,14 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const orgId = req.user!.organizationId;
     await getOwnedAgent(supabase, id, orgId);
 
-    const provider = getLlmProvider();
+    const provider = getEmbeddingProvider();
     if (!provider.isConfigured) {
       throw new LlmNotConfiguredError(
-        'Knowledge base search requires an embedding provider to be configured in Settings.',
+        'Knowledge base search requires VOYAGE_API_KEY to be configured in the backend environment.',
       );
     }
 
-    const { embeddings } = await provider.embedText([body.query]);
+    const { embeddings } = await provider.embedText([body.query], { inputType: 'query' });
     const queryEmbedding = embeddings[0];
     if (!queryEmbedding) throw new ValidationError('Could not embed the search query.');
 
