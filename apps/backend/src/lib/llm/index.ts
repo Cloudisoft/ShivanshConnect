@@ -1,4 +1,5 @@
 import { OpenAIProvider } from './openai.js';
+import { VoyageEmbeddingProvider } from './voyage.js';
 import type { LlmProviderAdapter } from './types.js';
 
 export * from './types.js';
@@ -25,7 +26,6 @@ export function __setLlmProviderForTests(provider: LlmProviderAdapter | null): v
 }
 
 
-import { VoyageEmbeddingProvider } from './voyage.js';
 export { VoyageEmbeddingProvider } from './voyage.js';
 
 let cachedEmbeddingProvider: VoyageEmbeddingProvider | null = null;
