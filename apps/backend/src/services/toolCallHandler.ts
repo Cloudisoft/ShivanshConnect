@@ -22,7 +22,7 @@
  * never crashes the webhook.
  */
 import { ensureLeadForCall, parseCallerDetails, saveCallerDetails } from './callerLead.js';
-import { getLlmProvider } from '../lib/llm/index.js';
+import { getEmbeddingProvider } from '../lib/llm/index.js';
 import { knowledgeBaseIdsForCall } from './callKnowledge.js';
 import { createCallback } from './callbackScheduler.js';
 import { handleDncRequest } from './dncToolHandler.js';
@@ -93,7 +93,7 @@ const KB_UNAVAILABLE = 'The knowledge base is not available right now.';
  * Returns plain text for the model to answer from. */
 export async function searchKnowledgeBaseForCall(supabase: Supabase, call: Record<string, any>, query: string): Promise<string> {
   if (!query.trim()) return KB_NO_RESULTS;
-  const provider = getLlmProvider();
+  const provider = getEmbeddingProvider();
   if (!provider.isConfigured) return KB_UNAVAILABLE;
 
   let kbIdsOverride: string[] | null = null;
@@ -113,7 +113,7 @@ export async function searchKnowledgeBaseForCall(supabase: Supabase, call: Recor
   const owners = [...new Set((kbs ?? []).map((kb: { agent_id: string | null }) => kb.agent_id ?? null))];
   if (owners.length === 0) return KB_NO_RESULTS;
 
-  const { embeddings } = await provider.embedText([query]);
+  const { embeddings } = await provider.embedText([query], { inputType: 'query' });
   const queryEmbedding = embeddings[0];
   if (!queryEmbedding) return KB_UNAVAILABLE;
 
