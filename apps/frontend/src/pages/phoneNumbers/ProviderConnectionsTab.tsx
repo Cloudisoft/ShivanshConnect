@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { TelephonyProviderSummary } from '@shivanshconnect/shared';
 import { useAuth } from '../../hooks/useAuth';
 import {
+  useDisconnectTelephonyProvider,
   useSaveTelephonyProviderCredentials,
   useTelephonyProviderBalance,
   useTelephonyProviders,
@@ -45,6 +46,8 @@ function TwilioTelnyxCard({ provider }: { provider: TelephonyProviderSummary }):
   const canManage = hasPermission('numbers.manage');
   const save = useSaveTelephonyProviderCredentials();
   const test = useTestTelephonyProviderConnection();
+  const disconnect = useDisconnectTelephonyProvider();
+  const isConnected = provider.status === 'connected';
 
   const [accountSid, setAccountSid] = useState('');
   const [authToken, setAuthToken] = useState('');
@@ -83,6 +86,15 @@ function TwilioTelnyxCard({ provider }: { provider: TelephonyProviderSummary }):
     }
   }
 
+  async function handleDisconnect() {
+    setTestResult(null);
+    try {
+      await disconnect.mutateAsync(provider.key);
+    } catch (err) {
+      setTestResult({ success: false, message: err instanceof ApiClientError ? err.message : 'Could not disconnect.' });
+    }
+  }
+
   return (
     <Card>
       <div className="flex items-center gap-2">
@@ -90,6 +102,17 @@ function TwilioTelnyxCard({ provider }: { provider: TelephonyProviderSummary }):
         <Badge tone={provider.status === 'connected' ? 'success' : provider.status === 'error' ? 'danger' : 'neutral'}>
           {provider.status.replace('_', ' ')}
         </Badge>
+        {canManage && (
+          <Button
+            variant="secondary"
+            className="ml-auto !px-2.5 !py-1 !text-xs"
+            disabled={test.isPending || disconnect.isPending || !provider.masked_credential}
+            title={provider.masked_credential ? undefined : 'Save credentials first'}
+            onClick={isConnected ? handleDisconnect : handleTest}
+          >
+            {disconnect.isPending ? 'Disconnecting...' : isConnected ? 'Disconnect' : test.isPending ? 'Connecting...' : 'Connect'}
+          </Button>
+        )}
       </div>
       {provider.masked_credential && <p className="mt-1 text-xs text-ink-500">Current: {provider.masked_credential}</p>}
       {provider.last_error && <p className="mt-1 text-xs text-red-600">{provider.last_error}</p>}
