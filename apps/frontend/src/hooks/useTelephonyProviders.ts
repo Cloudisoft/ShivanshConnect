@@ -32,6 +32,14 @@ export function useTestTelephonyProviderConnection() {
   });
 }
 
+export function useDisconnectTelephonyProvider() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (key: TelephonyProviderKey) => api.post(`/phone-number-providers/${key}/disconnect`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['telephony-providers'] }),
+  });
+}
+
 export interface ProviderBalance {
   amount: number;
   currency: string;

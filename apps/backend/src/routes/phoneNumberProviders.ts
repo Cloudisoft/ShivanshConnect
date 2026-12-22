@@ -214,6 +214,42 @@ export async function phoneNumberProviderRoutes(app: FastifyInstance): Promise<v
     return ok({ success: status === 'connected', ...updated }, { message });
   });
 
+  // POST /api/v1/phone-number-providers/:key/disconnect - marks the
+  // provider not connected. Stored credentials are kept so it can be
+  // reconnected (via test-connection) without re-entering them.
+  app.post('/:key/disconnect', async (req) => {
+    const { key } = req.params as { key: string };
+    const providerKey = telephonyProviderKeySchema.parse(key);
+    if (providerKey === 'byon') {
+      throw new ValidationError('BYON has no provider connection to disconnect.');
+    }
+
+    const orgId = req.user!.organizationId;
+    const { data: updated, error } = await getSupabaseAdmin()
+      .from('phone_number_provider_credentials')
+      .update({ status: 'not_connected', last_error: null })
+      .eq('organization_id', orgId)
+      .eq('provider_key', providerKey)
+      .select('id, provider_key, status')
+      .maybeSingle();
+    if (error) throw error;
+    if (!updated) {
+      throw new NotFoundError(`No credentials are stored for ${TELEPHONY_PROVIDER_LABELS[providerKey]} yet.`);
+    }
+
+    await writeAuditLog({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: AUDIT_ACTIONS.TELEPHONY_PROVIDER_DISCONNECTED,
+      entityType: 'phone_number_provider_credentials',
+      entityId: updated.id,
+      newValue: { provider_key: providerKey },
+      ipAddress: req.ip,
+    });
+
+    return ok({ provider_key: updated.provider_key, status: updated.status }, { message: 'Disconnected.' });
+  });
+
   // GET /api/v1/phone-number-providers/:key/balance - the org's real,
   // live account balance from the provider's own billing API. BYON
   // returns null (it has no billing account of its own); a genuine
